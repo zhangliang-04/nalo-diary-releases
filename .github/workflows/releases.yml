@@ -1,0 +1,36 @@
+name: Publish Android releases
+on:
+  push:
+    branches: [android-release-archive]
+    paths: [SHA256SUMS]
+permissions:
+  contents: write
+concurrency: android-releases
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify, upload and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          sha256sum -c SHA256SUMS
+          while read -r hash apk; do
+            [[ "$apk" =~ ^Nalo-Diary-([0-9]+\.[0-9]+\.[0-9]+)-arm64\.apk$ ]]
+            v="${BASH_REMATCH[1]}"
+            test -s "$v.md"
+            printf '\nSHA-256 `%s`\n' "$hash" >> "$v.md"
+            if ! gh release view "v$v" --json tagName >/dev/null 2>&1; then
+              gh release create "v$v" --target main --draft --title "娜洛日记 $v" --notes-file "$v.md"
+            fi
+            if [[ -z "$(gh release view "v$v" --json assets --jq '.assets[].name')" ]]; then
+              gh release upload "v$v" "$apk"
+            fi
+            gh release download "v$v" -p "$apk" -D "$RUNNER_TEMP"
+            cmp "$apk" "$RUNNER_TEMP/$apk"
+            if [[ "$(gh release view "v$v" --json isDraft --jq .isDraft)" == true ]]; then
+              gh release edit "v$v" --draft=false --notes-file "$v.md" --latest
+            fi
+          done < SHA256SUMS
