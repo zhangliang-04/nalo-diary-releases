@@ -16,6 +16,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Large packages are staged in serially numbered parts. Assemble
+          # only the exact filename from the manifest and verify before upload.
+          while read -r hash apk; do
+            [[ "$apk" =~ ^Nalo-Diary-([0-9]+\.[0-9]+\.[0-9]+)-arm64\.apk$ ]]
+            if [[ ! -f "$apk" && -f "$apk.part00" ]]; then
+              cat -- "$apk".part[0-9][0-9] > "$apk"
+            fi
+          done < SHA256SUMS
           sha256sum -c SHA256SUMS
           while read -r hash apk; do
             [[ "$apk" =~ ^Nalo-Diary-([0-9]+\.[0-9]+\.[0-9]+)-arm64\.apk$ ]]
